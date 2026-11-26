@@ -5,6 +5,8 @@ import {NextResponse} from 'next/server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+type ProxyType = 'playlist' | 'key' | 'segment';
+
 function isHttpUrl(url: string): boolean {
   try {
     const u = new URL(url);
@@ -29,7 +31,7 @@ function rewriteUriAttribute(line: string, base: string): string {
 }
 
 // 只把相对地址转成绝对地址，不改写成代理地址。
-// 这样去广告逻辑仍能看到原始路径前缀，避免误判。
+// 这样去广告逻辑仍能看到原始路径前缀。
 function rewriteM3U8(content: string, baseUrl: string): string {
   const lines = content.split('\n');
   const rewritten: string[] = [];
@@ -43,13 +45,11 @@ function rewriteM3U8(content: string, baseUrl: string): string {
       continue;
     }
 
-    // ts / 嵌套 m3u8 / 其他媒体行
     if (!line.startsWith('#')) {
       rewritten.push(resolveUrl(line, baseUrl));
       continue;
     }
 
-    // 这些标签里的 URI 也要转成绝对地址
     if (
       line.startsWith('#EXT-X-KEY:') ||
       line.startsWith('#EXT-X-MAP:') ||
@@ -66,28 +66,43 @@ function rewriteM3U8(content: string, baseUrl: string): string {
   return rewritten.join('\n');
 }
 
-export async function GET(request: Request) {
-  // 简单防跨站滥用；如果不需要可以删掉
-  const fetchSite = request.headers.get('sec-fetch-site');
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site') {
-    return NextResponse.json({error: 'Cross-origin denied'}, {status: 403});
-  }
+function buildUpstreamHeaders(
+  request: Request,
+  target: string,
+  type: ProxyType
+): Record<string, string> {
+  const targetUrl = new URL(target);
 
-  const {searchParams} = new URL(request.url);
-  const target = searchParams.get('url');
-
-  if (!target || !isHttpUrl(target)) {
-    return NextResponse.json({error: 'Invalid url'}, {status: 400});
-  }
-
-  const requestHeaders: Record<string, string> = {
+  const headers: Record<string, string> = {
     'User-Agent': request.headers.get('user-agent') || 'Mozilla/5.0',
-    Accept: '*/*',
+    Accept:
+      type === 'playlist'
+        ? 'application/vnd.apple.mpegurl,*/*'
+        : '*/*',
+    // 很多资源站的 key 接口会校验 Referer
+    Referer: `${targetUrl.origin}/`,
   };
 
   const range = request.headers.get('range');
   if (range) {
-    requestHeaders['Range'] = range;
+    headers['Range'] = range;
+  }
+
+  return headers;
+}
+
+export async function GET(request: Request) {
+  const {searchParams} = new URL(request.url);
+  const target = searchParams.get('url');
+  const rawType = searchParams.get('type');
+
+  const type: ProxyType =
+    rawType === 'playlist' || rawType === 'key' || rawType === 'segment'
+      ? rawType
+      : 'segment';
+
+  if (!target || !isHttpUrl(target)) {
+    return NextResponse.json({error: 'Invalid url'}, {status: 400});
   }
 
   let response: Response | null = null;
@@ -96,25 +111,30 @@ export async function GET(request: Request) {
     response = await fetch(target, {
       cache: 'no-store',
       redirect: 'follow',
-      headers: requestHeaders,
+      headers: buildUpstreamHeaders(request, target, type),
     });
 
     if (!response.ok) {
+      console.error('[hls-proxy] upstream error', {
+        type,
+        target,
+        status: response.status,
+        statusText: response.statusText,
+      });
       return NextResponse.json(
-        {error: 'Upstream error', status: response.status},
+        {
+          error: 'Upstream error',
+          type,
+          status: response.status,
+        },
         {status: 502}
       );
     }
 
-    const contentType =
-      response.headers.get('content-type') || 'application/octet-stream';
     const finalUrl = response.url || target;
 
-    const isPlaylist =
-      contentType.toLowerCase().includes('mpegurl') ||
-      finalUrl.toLowerCase().includes('.m3u8');
-
-    if (isPlaylist) {
+    // 1. m3u8：转成文本并绝对化 URI
+    if (type === 'playlist') {
       const text = await response.text();
       const rewritten = rewriteM3U8(text, finalUrl);
 
@@ -122,12 +142,29 @@ export async function GET(request: Request) {
       headers.set('Content-Type', 'application/vnd.apple.mpegurl');
       headers.set('Cache-Control', 'no-store');
       headers.set('X-LunaTV-HLS', '1');
+
       return new Response(rewritten, {headers});
     }
 
-    // 二进制分片，直接流式转发
+    // 2. key：强制二进制，避免 hls.js 拿到 JSON/文本
+    if (type === 'key') {
+      const data = await response.arrayBuffer();
+
+      const headers = new Headers();
+      headers.set('Content-Type', 'application/octet-stream');
+      headers.set('Content-Length', String(data.byteLength));
+      headers.set('Cache-Control', 'public, max-age=3600');
+      headers.set('X-LunaTV-HLS', '1');
+
+      return new Response(data, {headers});
+    }
+
+    // 3. ts / fmp4 分片：流式转发
     const headers = new Headers();
-    headers.set('Content-Type', contentType);
+    headers.set(
+      'Content-Type',
+      response.headers.get('content-type') || 'video/mp2t'
+    );
     headers.set('Cache-Control', 'no-store');
     headers.set('X-LunaTV-HLS', '1');
     headers.set('Accept-Ranges', 'bytes');
@@ -147,7 +184,7 @@ export async function GET(request: Request) {
       headers,
     });
   } catch (error) {
-    console.error('HLS proxy error:', error);
+    console.error('[hls-proxy] failed', {type, target, error});
     return NextResponse.json({error: 'Proxy failed'}, {status: 502});
   }
 }

@@ -95,18 +95,6 @@ function PlayPageClient() {
   useEffect(() => {
     blockAdEnabledRef.current = blockAdEnabled;
   }, [blockAdEnabled]);
-  // HLS 代理开关（从 localStorage 继承，默认false）
-  const [hlsProxyEnabled, setHlsProxyEnabled] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const v = localStorage.getItem('enable_hls_proxy');
-      if (v !== null) return v === 'true';
-    }
-    return false;
-  });
-  const hlsProxyEnabledRef = useRef(hlsProxyEnabled);
-  useEffect(() => {
-    hlsProxyEnabledRef.current = hlsProxyEnabled;
-  }, [hlsProxyEnabled]);
 
   // 视频基本信息
   const [videoTitle, setVideoTitle] = useState(searchParams.get('title') || '');
@@ -191,6 +179,21 @@ function PlayPageClient() {
       }
     }
     return true;
+  });
+
+  // HLS 代理开关
+  const [hlsProxyEnabled] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('HlsProxyEnabled');
+      if (saved !== null) {
+        try {
+          return JSON.parse(saved);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    return false;
   });
 
   // 保存优选时的测速结果，避免EpisodeSelector重复测速
@@ -811,12 +814,19 @@ function PlayPageClient() {
         // HLS 代理开关开启时，所有远端 HLS 请求统一走站内代理
         const originalUrl = context && context.url;
         if (
-          hlsProxyEnabledRef.current &&
+          hlsProxyEnabled &&
           typeof originalUrl === 'string' &&
           /^https?:\/\//i.test(originalUrl) &&
           !originalUrl.includes('/api/hls-proxy')
         ) {
-          context.url = `/api/hls-proxy?url=${encodeURIComponent(originalUrl)}`;
+          const proxyType =
+            context.type === 'manifest' || context.type === 'level'
+              ? 'playlist'
+              : context.type === 'key'
+                ? 'key'
+                : 'segment';
+
+          context.url = `/api/hls-proxy?url=${encodeURIComponent(originalUrl)}&type=${proxyType}`;
         }
 
         // 去广告开关开启时才过滤 m3u8
@@ -1541,7 +1551,7 @@ function PlayPageClient() {
               maxBufferSize: 100 * 1000 * 1000, // 约 100MB，超出后触发清理
 
               /* 自定义loader */
-              loader: blockAdEnabledRef.current || hlsProxyEnabledRef.current
+              loader: blockAdEnabledRef.current || hlsProxyEnabled
                 ? CustomHlsJsLoader
                 : Hls.DefaultConfig.loader,
             });
@@ -1552,24 +1562,41 @@ function PlayPageClient() {
 
             ensureVideoSource(video, url);
 
+            let networkRetryCount = 0;
+
             hls.on(Hls.Events.ERROR, function (event: any, data: any) {
               console.error('HLS Error:', event, data);
-              if (data.fatal) {
-                switch (data.type) {
-                  case Hls.ErrorTypes.NETWORK_ERROR:
-                    console.log('网络错误，尝试恢复...');
-                    hls.startLoad();
-                    break;
-                  case Hls.ErrorTypes.MEDIA_ERROR:
-                    console.log('媒体错误，尝试恢复...');
-                    hls.recoverMediaError();
-                    break;
-                  default:
-                    console.log('无法恢复的错误');
-                    hls.destroy();
-                    break;
-                }
+
+              if (!data.fatal) return;
+
+              // key 加载失败不要无脑 startLoad，否则会循环请求同一资源
+              if (data.details === Hls.ErrorDetails.KEY_LOAD_ERROR) {
+                console.warn('密钥加载失败，停止自动重试');
+                hls.destroy();
+                return;
               }
+
+              if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                if (networkRetryCount < 2) {
+                  networkRetryCount += 1;
+                  const delay = networkRetryCount * 1000;
+                  console.warn(`网络错误，${delay}ms 后第 ${networkRetryCount} 次恢复`);
+                  setTimeout(() => hls.startLoad(), delay);
+                } else {
+                  console.error('网络错误重试次数过多，停止加载');
+                  hls.destroy();
+                }
+                return;
+              }
+
+              if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                console.log('媒体错误，尝试恢复...');
+                hls.recoverMediaError();
+                return;
+              }
+
+              console.error('无法恢复的错误');
+              hls.destroy();
             });
           },
         },
@@ -1578,32 +1605,6 @@ function PlayPageClient() {
             '<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MCIgaGVpZ2h0PSI1MCIgdmlld0JveD0iMCAwIDUwIDUwIj48cGF0aCBkPSJNMjUuMjUxIDYuNDYxYy0xMC4zMTggMC0xOC42ODMgOC4zNjUtMTguNjgzIDE4LjY4M2g0LjA2OGMwLTguMDcgNi41NDUtMTQuNjE1IDE0LjYxNS0xNC42MTVWNi40NjF6IiBmaWxsPSIjMDA5Njg4Ij48YW5pbWF0ZVRyYW5zZm9ybSBhdHRyaWJ1dGVOYW1lPSJ0cmFuc2Zvcm0iIGF0dHJpYnV0ZVR5cGU9IlhNTCIgZHVyPSIxcyIgZnJvbT0iMCAyNSAyNSIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiIHRvPSIzNjAgMjUgMjUiIHR5cGU9InJvdGF0ZSIvPjwvcGF0aD48L3N2Zz4=">',
         },
         settings: [
-          {
-            html: 'HLS 代理',
-            icon: '<text x="50%" y="50%" font-size="18" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">P</text>',
-            tooltip: hlsProxyEnabled ? '已开启' : '已关闭',
-            onClick() {
-              const newVal = !hlsProxyEnabled;
-              try {
-                localStorage.setItem('enable_hls_proxy', String(newVal));
-                if (artPlayerRef.current) {
-                  resumeTimeRef.current = artPlayerRef.current.currentTime;
-                  if (
-                    artPlayerRef.current.video &&
-                    artPlayerRef.current.video.hls
-                  ) {
-                    artPlayerRef.current.video.hls.destroy();
-                  }
-                  artPlayerRef.current.destroy();
-                  artPlayerRef.current = null;
-                }
-                setHlsProxyEnabled(newVal);
-              } catch (_) {
-                // ignore
-              }
-              return newVal ? '当前开启' : '当前关闭';
-            },
-          },
           {
             html: '去广告',
             icon: '<text x="50%" y="50%" font-size="20" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">AD</text>',
