@@ -1589,10 +1589,10 @@ function PlayPageClient() {
               lowLatencyMode: false, // 点播无需低延迟，关闭后缓冲更充足，弱网下不易卡顿
 
               /* 缓冲/内存相关 */
-              maxBufferLength: 60, // 前向缓冲最大 60s，出网带宽小的源可提前缓冲，减少卡顿
-              maxMaxBufferLength: 120, // 网络较差时允许缓冲区扩大到 120s
-              backBufferLength: 30, // 仅保留 30s 已播放内容，避免内存占用
-              maxBufferSize: 100 * 1000 * 1000, // 约 100MB，超出后触发清理
+              maxBufferLength: 120, // 前向缓冲最大 120s，出网带宽小的源可提前缓冲，减少卡顿
+              maxMaxBufferLength: 180, // 网络较差时允许缓冲区扩大到 180s
+              backBufferLength: 60, // 仅保留 120s 已播放内容，避免内存占用
+              maxBufferSize: 150 * 1000 * 1000, // 约 150MB，超出后触发清理
 
               /* 自定义loader */
               loader: blockAdEnabledRef.current || hlsProxyEnabled
