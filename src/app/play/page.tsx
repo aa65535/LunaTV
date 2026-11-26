@@ -811,8 +811,15 @@ function PlayPageClient() {
       super(config);
       const load = this.load.bind(this);
       this.load = function (context: any, config: any, callbacks: any) {
-        // HLS 代理开关开启时，所有远端 HLS 请求统一走站内代理
+        // 不能改写原始 context.url：hls.js 的 key-loader 用 context.url
+        // 查找 keyUriToKeyInfo，改写后回调会因为找不到 keyInfo 而报
+        // "after key load, decryptdata unset or changed"。
+        // 这里只给底层 loader 传代理 URL 的副本，回调仍传回原始 context。
+        const originalContext = context;
         const originalUrl = context && context.url;
+        let loadContext = context;
+        let loadCallbacks = callbacks;
+
         if (
           hlsProxyEnabled &&
           typeof originalUrl === 'string' &&
@@ -826,7 +833,40 @@ function PlayPageClient() {
                 ? 'key'
                 : 'segment';
 
-          context.url = `/api/hls-proxy?url=${encodeURIComponent(originalUrl)}&type=${proxyType}`;
+          const proxyUrl = `/api/hls-proxy?url=${encodeURIComponent(originalUrl)}&type=${proxyType}`;
+
+          loadContext = { ...context, url: proxyUrl };
+          loadCallbacks = {
+            ...callbacks,
+            onSuccess: (
+              response: any,
+              stats: any,
+              _ctx: any,
+              networkDetails: any
+            ) =>
+              callbacks.onSuccess(
+                response,
+                stats,
+                originalContext,
+                networkDetails
+              ),
+            onError: (
+              response: any,
+              _ctx: any,
+              networkDetails: any,
+              stats: any
+            ) =>
+              callbacks.onError(
+                response,
+                originalContext,
+                networkDetails,
+                stats
+              ),
+            onTimeout: (stats: any, _ctx: any, networkDetails: any) =>
+              callbacks.onTimeout(stats, originalContext, networkDetails),
+            onAbort: (stats: any, _ctx: any, networkDetails: any) =>
+              callbacks.onAbort(stats, originalContext, networkDetails),
+          };
         }
 
         // 去广告开关开启时才过滤 m3u8
@@ -834,20 +874,24 @@ function PlayPageClient() {
           (context.type === 'manifest' || context.type === 'level') &&
           blockAdEnabledRef.current
         ) {
-          const onSuccess = callbacks.onSuccess;
-          callbacks.onSuccess = function (
-            response: any,
-            stats: any,
-            context: any
-          ) {
-            if (response.data && typeof response.data === 'string') {
-              response.data = filterAdsFromM3U8(response.data);
-            }
-            return onSuccess(response, stats, context, null);
+          const previousOnSuccess = loadCallbacks.onSuccess;
+          loadCallbacks = {
+            ...loadCallbacks,
+            onSuccess: (
+              response: any,
+              stats: any,
+              ctx: any,
+              networkDetails: any
+            ) => {
+              if (response.data && typeof response.data === 'string') {
+                response.data = filterAdsFromM3U8(response.data);
+              }
+              return previousOnSuccess(response, stats, ctx, networkDetails);
+            },
           };
         }
 
-        load(context, config, callbacks);
+        load(loadContext, config, loadCallbacks);
       };
     }
   }
