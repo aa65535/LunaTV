@@ -374,7 +374,7 @@ function SourceModePageClient() {
         <div className='mb-6 sm:mb-8 space-y-4 sm:space-y-6'>
           <div>
             <h1 className='text-2xl sm:text-3xl font-bold text-gray-800 mb-1 sm:mb-2 dark:text-gray-200'>
-              源模式
+              源站
             </h1>
             <p className='text-sm sm:text-base text-gray-600 dark:text-gray-400'>
               来自{selectedSourceName}的内容

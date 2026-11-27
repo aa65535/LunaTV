@@ -38,24 +38,29 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
       href: '/douban?type=anime',
     },
     {
-      icon: Clover,
-      label: '综艺',
-      href: '/douban?type=show',
-    },
-    {
       icon: Database,
-      label: '源模式',
+      label: '源站',
       href: '/source',
     },
     {
-      icon: Radio,
-      label: '直播',
-      href: '/live',
+      icon: Clover,
+      label: '综艺',
+      href: '/douban?type=show',
     },
   ]);
 
   useEffect(() => {
     const runtimeConfig = (window as any).RUNTIME_CONFIG;
+    if (runtimeConfig?.ENABLE_WEB_LIVE) {
+      setNavItems((prevItems) => [
+        ...prevItems,
+        {
+          icon: Radio,
+          label: '直播',
+          href: '/live',
+        },
+      ]);
+    }
     if (runtimeConfig?.CUSTOM_CATEGORIES?.length > 0) {
       setNavItems((prevItems) => [
         ...prevItems,

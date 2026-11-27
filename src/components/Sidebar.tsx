@@ -147,7 +147,7 @@ const Sidebar = ({ onToggle, activePath = '/' }: SidebarProps) => {
     },
     {
       icon: Database,
-      label: '源模式',
+      label: '源站',
       href: '/source',
     },
   ]);
