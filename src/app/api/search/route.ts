@@ -3,7 +3,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getAuthInfoFromCookie } from '@/lib/auth';
-import { getAvailableApiSites, getCacheTime, getConfig } from '@/lib/config';
+import {
+  getAvailableApiSites,
+  getCacheTime,
+  getConfig,
+  isYellowFilterDisabledForUser,
+} from '@/lib/config';
 import { searchFromApi } from '@/lib/downstream';
 import { yellowWords } from '@/lib/yellow';
 
@@ -34,6 +39,10 @@ export async function GET(request: NextRequest) {
   }
 
   const config = await getConfig();
+  const disableYellowFilter = isYellowFilterDisabledForUser(
+    config,
+    authInfo.username
+  );
   const apiSites = await getAvailableApiSites(authInfo.username);
 
   // 添加超时控制和错误处理，避免慢接口拖累整体响应
@@ -55,14 +64,12 @@ export async function GET(request: NextRequest) {
       .filter((result) => result.status === 'fulfilled')
       .map((result) => (result as PromiseFulfilledResult<any>).value);
     let flattenedResults = successResults.flat();
-    if (!config.SiteConfig.DisableYellowFilter) {
+    if (!disableYellowFilter) {
       flattenedResults = flattenedResults.filter((result) => {
         const typeName = result.type_name || '';
         return !yellowWords.some((word: string) => typeName.includes(word));
       });
     }
-    const cacheTime = await getCacheTime();
-
     if (flattenedResults.length === 0) {
       // no cache if empty
       return NextResponse.json({ results: [] }, { status: 200 });
@@ -72,10 +79,8 @@ export async function GET(request: NextRequest) {
       { results: flattenedResults },
       {
         headers: {
-          'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
-          'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-          'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-          'Netlify-Vary': 'query',
+          // 结果按用户组过滤，不能让公共 CDN 跨用户缓存
+          'Cache-Control': 'private, no-store',
         },
       }
     );

@@ -499,6 +499,36 @@ export async function getAvailableApiSites(user?: string): Promise<ApiSite[]> {
   return allApiSites;
 }
 
+// 判断指定用户是否应禁用黄色过滤器。
+// 全局 DisableYellowFilter 为真时始终禁用；否则只要用户所属任一用户组
+// 显式开启了 disableYellowFilter，就为该用户禁用过滤。
+export function isYellowFilterDisabledForUser(
+  config: AdminConfig,
+  username?: string
+): boolean {
+  if (config.SiteConfig.DisableYellowFilter) {
+    return true;
+  }
+
+  if (!username) {
+    return false;
+  }
+
+  const userConfig = config.UserConfig.Users.find(
+    (u) => u.username === username
+  );
+  if (!userConfig?.tags?.length || !config.UserConfig.Tags) {
+    return false;
+  }
+
+  return userConfig.tags.some((tagName) => {
+    const tagConfig = config.UserConfig.Tags?.find(
+      (tag) => tag.name === tagName
+    );
+    return tagConfig?.disableYellowFilter === true;
+  });
+}
+
 export async function setCachedConfig(config: AdminConfig) {
   cachedConfig = config;
   cachedConfigAt = Date.now();

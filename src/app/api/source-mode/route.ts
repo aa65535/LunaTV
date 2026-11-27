@@ -4,8 +4,8 @@ import {getAuthInfoFromCookie} from '@/lib/auth';
 import {
   API_CONFIG,
   getAvailableApiSites,
-  getCacheTime,
   getConfig,
+  isYellowFilterDisabledForUser,
 } from '@/lib/config';
 import {yellowWords} from '@/lib/yellow';
 
@@ -75,16 +75,19 @@ export async function GET(request: NextRequest) {
     const list = Array.isArray(data?.list) ? data.list : [];
     const classes = Array.isArray(data?.class) ? data.class : [];
     const config = await getConfig();
+    const disableYellowFilter = isYellowFilterDisabledForUser(
+      config,
+      authInfo.username
+    );
 
     let filteredList = list;
-    if (!config.SiteConfig.DisableYellowFilter) {
+    if (!disableYellowFilter) {
       filteredList = filteredList.filter((item: SourceModeItem) => {
         const typeName = item.type_name || '';
         return !yellowWords.some((word: string) => typeName.includes(word));
       });
     }
 
-    const cacheTime = await getCacheTime();
     return NextResponse.json(
       {
         source: targetSite,
@@ -96,8 +99,8 @@ export async function GET(request: NextRequest) {
       },
       {
         headers: {
-          'Cache-Control': `private, max-age=${cacheTime}`,
-          'Netlify-Vary': 'query',
+          // 列表按用户组过滤，不能跨用户缓存
+          'Cache-Control': 'private, no-store',
         },
       }
     );

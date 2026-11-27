@@ -365,10 +365,12 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
   const [newUserGroup, setNewUserGroup] = useState({
     name: '',
     enabledApis: [] as string[],
+    disableYellowFilter: false,
   });
   const [editingUserGroup, setEditingUserGroup] = useState<{
     name: string;
     enabledApis: string[];
+    disableYellowFilter?: boolean;
   } | null>(null);
   const [showConfigureApisModal, setShowConfigureApisModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState<{
@@ -417,7 +419,8 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
   const handleUserGroupAction = async (
     action: 'add' | 'edit' | 'delete',
     groupName: string,
-    enabledApis?: string[]
+    enabledApis?: string[],
+    disableYellowFilter?: boolean
   ) => {
     return withLoading(`userGroup_${action}_${groupName}`, async () => {
       try {
@@ -429,6 +432,7 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
             groupAction: action,
             groupName,
             enabledApis,
+            disableYellowFilter,
           }),
         });
 
@@ -440,7 +444,7 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
         await refreshConfig();
 
         if (action === 'add') {
-          setNewUserGroup({ name: '', enabledApis: [] });
+          setNewUserGroup({ name: '', enabledApis: [], disableYellowFilter: false });
           setShowAddUserGroupForm(false);
         } else if (action === 'edit') {
           setEditingUserGroup(null);
@@ -457,12 +461,22 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
 
   const handleAddUserGroup = () => {
     if (!newUserGroup.name.trim()) return;
-    handleUserGroupAction('add', newUserGroup.name, newUserGroup.enabledApis);
+    handleUserGroupAction(
+      'add',
+      newUserGroup.name,
+      newUserGroup.enabledApis,
+      newUserGroup.disableYellowFilter
+    );
   };
 
   const handleEditUserGroup = () => {
     if (!editingUserGroup?.name.trim()) return;
-    handleUserGroupAction('edit', editingUserGroup.name, editingUserGroup.enabledApis);
+    handleUserGroupAction(
+      'edit',
+      editingUserGroup.name,
+      editingUserGroup.enabledApis,
+      editingUserGroup.disableYellowFilter
+    );
   };
 
   const handleDeleteUserGroup = (groupName: string) => {
@@ -490,8 +504,15 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
     }
   };
 
-  const handleStartEditUserGroup = (group: { name: string; enabledApis: string[] }) => {
-    setEditingUserGroup({ ...group });
+  const handleStartEditUserGroup = (group: {
+    name: string;
+    enabledApis: string[];
+    disableYellowFilter?: boolean;
+  }) => {
+    setEditingUserGroup({
+      ...group,
+      disableYellowFilter: group.disableYellowFilter ?? false,
+    });
     setShowEditUserGroupForm(true);
     setShowAddUserGroupForm(false);
   };
@@ -827,6 +848,9 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
                 <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider'>
                   可用视频源
                 </th>
+                <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider'>
+                  黄色过滤器
+                </th>
                 <th className='px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider'>
                   操作
                 </th>
@@ -847,6 +871,17 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
                       </span>
                     </div>
                   </td>
+                  <td className='px-6 py-4 whitespace-nowrap'>
+                    <span
+                      className={`text-sm ${
+                        group.disableYellowFilter
+                          ? 'text-orange-600 dark:text-orange-400'
+                          : 'text-gray-500 dark:text-gray-400'
+                      }`}
+                    >
+                      {group.disableYellowFilter ? '已禁用' : '跟随全局'}
+                    </span>
+                  </td>
                   <td className='px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-2'>
                     <button
                       onClick={() => handleStartEditUserGroup(group)}
@@ -866,7 +901,7 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
               ))}
               {userGroups.length === 0 && (
                 <tr>
-                  <td colSpan={3} className='px-6 py-8 text-center text-sm text-gray-500 dark:text-gray-400'>
+                  <td colSpan={4} className='px-6 py-8 text-center text-sm text-gray-500 dark:text-gray-400'>
                     暂无用户组，请添加用户组来管理用户权限
                   </td>
                 </tr>
@@ -1420,7 +1455,7 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
       {showAddUserGroupForm && createPortal(
         <div className='fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4' onClick={() => {
           setShowAddUserGroupForm(false);
-          setNewUserGroup({ name: '', enabledApis: [] });
+          setNewUserGroup({ name: '', enabledApis: [], disableYellowFilter: false });
         }}>
           <div className='bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-4xl w-full max-h-[80vh] overflow-y-auto' onClick={(e) => e.stopPropagation()}>
             <div className='p-6'>
@@ -1431,7 +1466,7 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
                 <button
                   onClick={() => {
                     setShowAddUserGroupForm(false);
-                    setNewUserGroup({ name: '', enabledApis: [] });
+                    setNewUserGroup({ name: '', enabledApis: [], disableYellowFilter: false });
                   }}
                   className='text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors'
                 >
@@ -1456,6 +1491,31 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
                     }
                     className='w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
                   />
+                </div>
+
+                {/* 黄色过滤器 */}
+                <div className='p-4 border border-gray-200 dark:border-gray-700 rounded-lg'>
+                  <label className='flex items-center space-x-3 cursor-pointer'>
+                    <input
+                      type='checkbox'
+                      checked={newUserGroup.disableYellowFilter}
+                      onChange={(e) =>
+                        setNewUserGroup((prev) => ({
+                          ...prev,
+                          disableYellowFilter: e.target.checked,
+                        }))
+                      }
+                      className='rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700'
+                    />
+                    <div>
+                      <div className='text-sm font-medium text-gray-900 dark:text-gray-100'>
+                        禁用黄色过滤器
+                      </div>
+                      <div className='text-xs text-gray-500 dark:text-gray-400'>
+                        开启后该用户组不受全局黄色过滤器限制
+                      </div>
+                    </div>
+                  </label>
                 </div>
 
                 {/* 可用视频源 */}
@@ -1523,7 +1583,7 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
                   <button
                     onClick={() => {
                       setShowAddUserGroupForm(false);
-                      setNewUserGroup({ name: '', enabledApis: [] });
+                      setNewUserGroup({ name: '', enabledApis: [], disableYellowFilter: false });
                     }}
                     className={`px-6 py-2.5 text-sm font-medium ${buttonStyles.secondary}`}
                   >
@@ -1570,6 +1630,30 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
               </div>
 
               <div className='space-y-6'>
+                {/* 黄色过滤器 */}
+                <div className='p-4 border border-gray-200 dark:border-gray-700 rounded-lg'>
+                  <label className='flex items-center space-x-3 cursor-pointer'>
+                    <input
+                      type='checkbox'
+                      checked={editingUserGroup.disableYellowFilter ?? false}
+                      onChange={(e) =>
+                        setEditingUserGroup((prev) =>
+                          prev ? { ...prev, disableYellowFilter: e.target.checked } : null
+                        )
+                      }
+                      className='rounded border-gray-300 text-purple-600 focus:ring-purple-500 dark:border-gray-600 dark:bg-gray-700'
+                    />
+                    <div>
+                      <div className='text-sm font-medium text-gray-900 dark:text-gray-100'>
+                        禁用黄色过滤器
+                      </div>
+                      <div className='text-xs text-gray-500 dark:text-gray-400'>
+                        开启后该用户组不受全局黄色过滤器限制
+                      </div>
+                    </div>
+                  </label>
+                </div>
+
                 {/* 可用视频源 */}
                 <div>
                   <label className='block text-sm font-medium text-gray-700 dark:text-gray-300 mb-4'>

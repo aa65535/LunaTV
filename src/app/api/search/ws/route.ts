@@ -3,7 +3,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getAuthInfoFromCookie } from '@/lib/auth';
-import { getAvailableApiSites, getConfig } from '@/lib/config';
+import {
+  getAvailableApiSites,
+  getConfig,
+  isYellowFilterDisabledForUser,
+} from '@/lib/config';
 import { searchFromApi } from '@/lib/downstream';
 import { yellowWords } from '@/lib/yellow';
 
@@ -31,6 +35,10 @@ export async function GET(request: NextRequest) {
   }
 
   const config = await getConfig();
+  const disableYellowFilter = isYellowFilterDisabledForUser(
+    config,
+    authInfo.username
+  );
   const apiSites = await getAvailableApiSites(authInfo.username);
 
   // 共享状态
@@ -89,7 +97,7 @@ export async function GET(request: NextRequest) {
 
           // 过滤黄色内容
           let filteredResults = results;
-          if (!config.SiteConfig.DisableYellowFilter) {
+          if (!disableYellowFilter) {
             filteredResults = results.filter((result) => {
               const typeName = result.type_name || '';
               return !yellowWords.some((word: string) => typeName.includes(word));

@@ -29,6 +29,8 @@ export interface AdminConfig {
     Tags?: {
       name: string;
       enabledApis: string[];
+      // true 表示该用户组禁用黄色过滤器，覆盖全局 DisableYellowFilter
+      disableYellowFilter?: boolean;
     }[];
   };
   SourceConfig: {

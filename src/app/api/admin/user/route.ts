@@ -332,10 +332,16 @@ export async function POST(request: NextRequest) {
       }
       case 'userGroup': {
         // 用户组管理操作
-        const { groupAction, groupName, enabledApis } = body as {
+        const {
+          groupAction,
+          groupName,
+          enabledApis,
+          disableYellowFilter,
+        } = body as {
           groupAction: 'add' | 'edit' | 'delete';
           groupName: string;
           enabledApis?: string[];
+          disableYellowFilter?: boolean;
         };
 
         if (!adminConfig.UserConfig.Tags) {
@@ -351,6 +357,7 @@ export async function POST(request: NextRequest) {
             adminConfig.UserConfig.Tags.push({
               name: groupName,
               enabledApis: enabledApis || [],
+              ...(disableYellowFilter ? { disableYellowFilter: true } : {}),
             });
             break;
           }
@@ -360,6 +367,11 @@ export async function POST(request: NextRequest) {
               return NextResponse.json({ error: '用户组不存在' }, { status: 404 });
             }
             adminConfig.UserConfig.Tags[groupIndex].enabledApis = enabledApis || [];
+            if (disableYellowFilter) {
+              adminConfig.UserConfig.Tags[groupIndex].disableYellowFilter = true;
+            } else {
+              delete adminConfig.UserConfig.Tags[groupIndex].disableYellowFilter;
+            }
             break;
           }
           case 'delete': {
