@@ -8,6 +8,7 @@ import { Heart } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 
+import { stripAdSegmentsByMediaProfile } from '@/lib/ad-filter';
 import {
   deleteFavorite,
   deletePlayRecord,
@@ -510,200 +511,6 @@ function PlayPageClient() {
     }
   };
 
-  // 去广告相关函数
-  function filterAdsFromM3U8(m3u8Content: string): string {
-    if (!m3u8Content) return '';
-
-    const lines = m3u8Content.replace(/\r\n/g, '\n').split('\n');
-
-    // 主播放列表（多码率）不做处理，避免误删子播放列表入口
-    if (
-      lines.some((line) => line.trim().startsWith('#EXT-X-STREAM-INF')) ||
-      lines.some((line) => line.trim().startsWith('#EXT-X-I-FRAME-STREAM-INF'))
-    ) {
-      return m3u8Content;
-    }
-
-    type Segment = {
-      start: number;
-      end: number;
-      duration: number | null;
-      uri: string;
-      explicitAd: boolean;
-      hasDiscontinuityBefore: boolean;
-    };
-
-    const segments: Segment[] = [];
-    let inAdBreak = false;
-    let pendingDiscontinuity = false;
-    let currentSegment: Segment | null = null;
-
-    const parseDuration = (line: string): number | null => {
-      const match = line.match(/^#EXTINF:([\d.]+)/i);
-      return match ? Number(match[1]) : null;
-    };
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-
-      if (!line) continue;
-
-      if (/^#EXT-X-DISCONTINUITY(?:\s|$)/.test(line)) {
-        pendingDiscontinuity = true;
-        continue;
-      }
-
-      if (line.startsWith('#EXT-X-CUE-OUT') || /SCTE35-OUT/i.test(line)) {
-        inAdBreak = true;
-        continue;
-      }
-
-      if (line.startsWith('#EXT-X-CUE-IN') || /SCTE35-IN/i.test(line)) {
-        inAdBreak = false;
-        continue;
-      }
-
-      if (line.startsWith('#EXTINF:')) {
-        currentSegment = {
-          start: i,
-          end: -1,
-          duration: parseDuration(line),
-          uri: '',
-          explicitAd: inAdBreak,
-          hasDiscontinuityBefore: pendingDiscontinuity,
-        };
-        pendingDiscontinuity = false;
-        continue;
-      }
-
-      // 分片 URI 行（非注释行）
-      if (currentSegment && !line.startsWith('#')) {
-        currentSegment.uri = line;
-        currentSegment.end = i;
-        segments.push(currentSegment);
-        currentSegment = null;
-      }
-    }
-
-    if (segments.length === 0) return m3u8Content;
-
-    const getUrlPath = (uri: string): string => {
-      try {
-        const normalized = uri.startsWith('//')
-          ? `http:${uri}`
-          : uri;
-        const url = new URL(normalized, 'http://example.com');
-        return url.pathname;
-      } catch {
-        return uri.split(/[?#]/)[0];
-      }
-    };
-
-    const getPathPrefix = (uri: string): string => {
-      const path = getUrlPath(uri);
-      const lastSlash = path.lastIndexOf('/');
-      return lastSlash >= 0 ? path.slice(0, lastSlash + 1) : '/';
-    };
-
-    const isAdUri = (uri: string): boolean => {
-      let decoded = uri;
-      try {
-        decoded = decodeURIComponent(uri);
-      } catch {
-        // 保留原始值
-      }
-      const pathOnly = decoded.split(/[?#]/)[0];
-      return /(?:^|[/._-])(?:ad|ads|adv|advert|adverts|advertisements?|adserver|adcdn|admob|doubleclick)(?:\d+)?(?:[/._-]|$)/i.test(
-        pathOnly
-      );
-    };
-
-    // 统计出现次数最多的路径前缀，作为“正常内容”的基准
-    const prefixCounts = new Map<string, number>();
-    for (const seg of segments) {
-      const prefix = getPathPrefix(seg.uri);
-      prefixCounts.set(prefix, (prefixCounts.get(prefix) ?? 0) + 1);
-    }
-
-    let dominantPrefix = '';
-    let maxPrefixCount = 0;
-    prefixCounts.forEach((count, prefix) => {
-      if (count > maxPrefixCount) {
-        maxPrefixCount = count;
-        dominantPrefix = prefix;
-      }
-    });
-
-    // 先标记明确广告和 URI 命中
-    const isAd = new Array<boolean>(segments.length).fill(false);
-    segments.forEach((seg, index) => {
-      if (seg.explicitAd || isAdUri(seg.uri)) isAd[index] = true;
-    });
-
-    // 按 DISCONTINUITY 分块
-    const blocks: number[][] = [];
-    let currentBlock: number[] = [];
-    segments.forEach((seg, index) => {
-      if (seg.hasDiscontinuityBefore && currentBlock.length > 0) {
-        blocks.push(currentBlock);
-        currentBlock = [];
-      }
-      currentBlock.push(index);
-    });
-    if (currentBlock.length > 0) blocks.push(currentBlock);
-
-    // 只有“两侧都有 DISCONTINUITY”的块才认为是完整插入块
-    const boundedBlocks = blocks.filter((_, blockIndex) => {
-      const isFirst = blockIndex === 0;
-      const isLast = blockIndex === blocks.length - 1;
-      const leftBounded =
-        !isFirst || (segments[0]?.hasDiscontinuityBefore ?? false);
-      const rightBounded = !isLast || pendingDiscontinuity;
-      return leftBounded && rightBounded;
-    });
-
-    for (const block of boundedBlocks) {
-      const segs = block.map((i) => segments[i]);
-      const prefixes = segs.map((s) => getPathPrefix(s.uri));
-      const allSamePrefix =
-        prefixes.length > 0 && prefixes.every((p) => p === prefixes[0]);
-      const prefixDiffers = allSamePrefix && prefixes[0] !== dominantPrefix;
-      const totalDuration = segs.reduce(
-        (sum, s) => sum + (s.duration ?? 0),
-        0
-      );
-      const isShortBlock = segs.length <= 6 && totalDuration <= 30;
-      const hasAdSignal = segs.some(
-        (s) => s.explicitAd || isAdUri(s.uri)
-      );
-
-      if ((prefixDiffers && isShortBlock) || hasAdSignal) {
-        block.forEach((i) => {
-          isAd[i] = true;
-        });
-      }
-    }
-
-    if (!isAd.some(Boolean)) return m3u8Content;
-
-    const removeRanges = segments
-      .map((seg, index) => ({seg, remove: isAd[index]}))
-      .filter((item) => item.remove)
-      .map((item) => [item.seg.start, item.seg.end] as const);
-
-    const resultLines = lines.filter(
-      (_, index) =>
-        !removeRanges.some(([start, end]) => index >= start && index <= end)
-    );
-
-    // 如果过滤后没有任何分片，说明误判概率极高，直接回退原文
-    if (!resultLines.some((line) => line.trim().startsWith('#EXTINF:'))) {
-      return m3u8Content;
-    }
-
-    return resultLines.join('\n');
-  }
-
   // 跳过片头片尾配置相关函数
   const handleSkipConfigChange = async (newConfig: {
     enable: boolean;
@@ -816,13 +623,14 @@ function PlayPageClient() {
         // "after key load, decryptdata unset or changed"。
         // 这里只给底层 loader 传代理 URL 的副本，回调仍传回原始 context。
         const originalContext = context;
-        const originalUrl = context && context.url;
+        const originalUrl = context && typeof context.url === 'string' ? context.url : '';
+        const isPlaylist = context && (context.type === 'manifest' || context.type === 'level');
         let loadContext = context;
         let loadCallbacks = callbacks;
 
         if (
           hlsProxyEnabled &&
-          typeof originalUrl === 'string' &&
+          originalUrl &&
           /^https?:\/\//i.test(originalUrl) &&
           !originalUrl.includes('/api/hls-proxy')
         ) {
@@ -869,12 +677,16 @@ function PlayPageClient() {
           };
         }
 
-        // 去广告开关开启时才过滤 m3u8
-        if (
-          (context.type === 'manifest' || context.type === 'level') &&
-          blockAdEnabledRef.current
-        ) {
-          const previousOnSuccess = loadCallbacks.onSuccess;
+        // 去广告库的探测是异步的：先拦下底层 loader 的成功回调，
+        // 过滤完成后再交给 hls.js；期间忽略超时/中止，避免同一请求被回调两次。
+        if (isPlaylist && blockAdEnabledRef.current) {
+          const upstreamOnSuccess = loadCallbacks.onSuccess;
+          const upstreamOnError = loadCallbacks.onError;
+          const upstreamOnTimeout = loadCallbacks.onTimeout;
+          const upstreamOnAbort = loadCallbacks.onAbort;
+          let successReceived = false;
+          let delivered = false;
+
           loadCallbacks = {
             ...loadCallbacks,
             onSuccess: (
@@ -883,10 +695,51 @@ function PlayPageClient() {
               ctx: any,
               networkDetails: any
             ) => {
-              if (response.data && typeof response.data === 'string') {
-                response.data = filterAdsFromM3U8(response.data);
+              if (delivered) return;
+              const data = response && response.data;
+              if (typeof data !== 'string') {
+                delivered = true;
+                upstreamOnSuccess(response, stats, ctx, networkDetails);
+                return;
               }
-              return previousOnSuccess(response, stats, ctx, networkDetails);
+
+              successReceived = true;
+              void stripAdSegmentsByMediaProfile(data, {
+                baseUrl: originalUrl || undefined,
+              })
+                .then((filtered) => {
+                  if (delivered) return;
+                  delivered = true;
+                  response.data = filtered;
+                  upstreamOnSuccess(response, stats, ctx, networkDetails);
+                })
+                .catch(() => {
+                  if (delivered) return;
+                  delivered = true;
+                  // 探测失败时回退原始列表，绝不让去广告影响播放
+                  response.data = data;
+                  upstreamOnSuccess(response, stats, ctx, networkDetails);
+                });
+            },
+            onError: (
+              response: any,
+              ctx: any,
+              networkDetails: any,
+              stats: any
+            ) => {
+              if (delivered || successReceived) return;
+              delivered = true;
+              upstreamOnError(response, ctx, networkDetails, stats);
+            },
+            onTimeout: (stats: any, ctx: any, networkDetails: any) => {
+              if (delivered || successReceived) return;
+              delivered = true;
+              upstreamOnTimeout(stats, ctx, networkDetails);
+            },
+            onAbort: (stats: any, ctx: any, networkDetails: any) => {
+              if (delivered || successReceived) return;
+              delivered = true;
+              upstreamOnAbort(stats, ctx, networkDetails);
             },
           };
         }
