@@ -7,4 +7,5 @@ export const yellowWords = [
   '伦理',
   '倫理',
   '三级',
+  '写真',
 ];
