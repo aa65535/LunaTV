@@ -80,18 +80,26 @@ export async function GET(request: NextRequest) {
       authInfo.username
     );
 
+    const isYellowTypeName = (typeName: unknown): boolean => {
+      const name = typeof typeName === 'string' ? typeName : '';
+      return yellowWords.some((word: string) => name.includes(word));
+    };
+
     let filteredList = list;
+    let filteredClasses = classes;
     if (!disableYellowFilter) {
-      filteredList = filteredList.filter((item: SourceModeItem) => {
-        const typeName = item.type_name || '';
-        return !yellowWords.some((word: string) => typeName.includes(word));
-      });
+      filteredList = filteredList.filter(
+        (item: SourceModeItem) => !isYellowTypeName(item.type_name)
+      );
+      filteredClasses = filteredClasses.filter(
+        (item: { type_name?: unknown }) => !isYellowTypeName(item?.type_name)
+      );
     }
 
     return NextResponse.json(
       {
         source: targetSite,
-        class: classes,
+        class: filteredClasses,
         list: filteredList,
         page: Number(data?.page || page),
         pagecount: Number(data?.pagecount || 1),
