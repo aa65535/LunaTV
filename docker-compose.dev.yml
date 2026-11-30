@@ -34,6 +34,9 @@ services:
       - PASSWORD=admin123
       # 站点名称（可选）
       - NEXT_PUBLIC_SITE_NAME=MoonTV
+      # 源站 API 请求走路由器 SOCKS 代理；HLS 请求不受影响
+      # 端口请按路由器实际 SOCKS 端口修改
+      # - SOURCE_API_SOCKS_PROXY=socks5://192.168.1.1:7890
 
 volumes:
   redis-data:

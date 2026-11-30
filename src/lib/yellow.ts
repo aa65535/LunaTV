@@ -6,6 +6,7 @@ export const yellowWords = [
   '两性',
   '伦理',
   '倫理',
+  '理论片',
   '三级',
   '写真',
 ];

@@ -7,6 +7,7 @@ import {
   getConfig,
   isYellowFilterDisabledForUser,
 } from '@/lib/config';
+import {sourceApiFetch} from '@/lib/source-api-fetch';
 import {yellowWords} from '@/lib/yellow';
 
 export const runtime = 'nodejs';
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
-    const response = await fetch(buildSourceUrl(targetSite.api, typeId, page), {
+    const response = await sourceApiFetch(buildSourceUrl(targetSite.api, typeId, page), {
       headers: API_CONFIG.search.headers,
       signal: controller.signal,
     });

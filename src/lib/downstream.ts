@@ -2,6 +2,7 @@
 
 import { API_CONFIG, ApiSite, getConfig } from '@/lib/config';
 import { getCachedSearchPage, setCachedSearchPage } from '@/lib/search-cache';
+import { sourceApiFetch } from '@/lib/source-api-fetch';
 import { SearchResult } from '@/lib/types';
 import { cleanHtmlTags } from '@/lib/utils';
 
@@ -43,7 +44,7 @@ async function searchWithCache(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url, {
+    const response = await sourceApiFetch(url, {
       headers: API_CONFIG.search.headers,
       signal: controller.signal,
     });
@@ -210,7 +211,7 @@ export async function getDetailFromApi(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-  const response = await fetch(detailUrl, {
+  const response = await sourceApiFetch(detailUrl, {
     headers: API_CONFIG.detail.headers,
     signal: controller.signal,
   });
@@ -295,7 +296,7 @@ async function handleSpecialSourceDetail(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-  const response = await fetch(detailUrl, {
+  const response = await sourceApiFetch(detailUrl, {
     headers: API_CONFIG.detail.headers,
     signal: controller.signal,
   });
