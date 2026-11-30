@@ -7,7 +7,7 @@ export interface SourceApiResponse {
   ok: boolean;
   status: number;
   statusText: string;
-  json<T = unknown>(): Promise<T>;
+  json: Response['json'];
   text(): Promise<string>;
 }
 
@@ -84,7 +84,7 @@ function requestWithSocks(
           statusText: response.statusMessage ?? '',
           headers: response.headers,
           text,
-          json: async <T>() => JSON.parse(await text()) as T,
+          json: async () => JSON.parse(await text()),
         });
       }
     );
@@ -101,7 +101,7 @@ async function fetchWithSocks(
   redirectCount: number
 ): Promise<SourceApiResponse> {
   if (!socksAgent) {
-    return fetch(url, init) as unknown as Promise<SourceApiResponse>;
+    return fetch(url, init);
   }
 
   const response = await requestWithSocks(url, init);
