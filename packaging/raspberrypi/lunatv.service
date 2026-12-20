@@ -1,0 +1,27 @@
+[Unit]
+Description=LunaTV
+Documentation=https://github.com/aa65535/LunaTV
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lunatv
+Group=lunatv
+WorkingDirectory=/opt/lunatv
+Environment=NODE_ENV=production
+# 以 - 开头表示配置文件不存在时也不阻止启动
+EnvironmentFile=-/etc/lunatv/lunatv.env
+ExecStart=/usr/bin/node /opt/lunatv/start.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

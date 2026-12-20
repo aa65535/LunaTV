@@ -45,6 +45,7 @@
 - [部署](#部署)
   - [一键部署](#zeabur-一键部署)
   - [Docker 部署](#Kvrocks-存储推荐)
+  - [树莓派 / Debian 原生安装](#树莓派--debian-原生安装kvrocks-存储)
 - [配置文件](#配置文件)
 - [订阅](#订阅)
 - [自动更新](#自动更新)
@@ -118,6 +119,54 @@ networks:
 volumes:
   kvrocks-data:
 ```
+
+### 树莓派 / Debian 原生安装（kvrocks 存储）
+
+适用于 Raspberry Pi 3B 等 ARM 设备，系统为 Raspberry Pi OS (Trixie / Debian 13) 或其他 Debian 系发行版。安装包通过 `.github/workflows/package-raspberrypi.yml` 构建，无需在树莓派上执行 `next build`。
+
+**1. 获取安装包**
+
+在 GitHub Actions 中手动运行 `Package Raspberry Pi (Debian)` 工作流，或推送 `v*` tag / 发布 Release，在对应运行记录或 Release 附件中下载：
+
+- `lunatv_<version>_all.deb`（推荐，Architecture: all，armhf / arm64 通用，依赖系统 Node.js >= 18.17）
+- `lunatv_<version>_pi.tar.gz`（备选，解压后执行 `sudo ./lunatv-<version>/install.sh`）
+
+**2. 安装**
+
+```bash
+# 未安装 Node.js 时先安装（Raspberry Pi OS Trixie 自带 Node.js 20+，一般无需此步）
+sudo apt install -y nodejs
+
+sudo apt install ./lunatv_<version>_all.deb
+```
+
+**3. 配置**
+
+编辑配置文件 `/etc/lunatv/lunatv.env`：
+
+```ini
+USERNAME=admin
+PASSWORD=admin123
+NEXT_PUBLIC_STORAGE_TYPE=kvrocks
+KVROCKS_URL=redis://192.168.1.45:6666
+SOURCE_API_SOCKS_PROXY=192.168.1.1:13080
+HOSTNAME=0.0.0.0
+PORT=3000
+```
+
+- `KVROCKS_URL` 指向 kvrocks 实例；kvrocks 可以部署在树莓派本机，也可以继续使用局域网/其他主机上的 kvrocks（例如原 docker-compose 中的 `192.168.1.45:6666`）。
+- `HOSTNAME=0.0.0.0` 监听所有网卡；如需固定绑定原 docker 中的 IP，可改为 `192.168.1.44`。
+- `SOURCE_API_SOCKS_PROXY` 仅影响源站 API 请求，不影响 HLS 请求，留空则直连。
+
+**4. 服务管理**
+
+```bash
+sudo systemctl restart lunatv   # 修改配置后重启
+systemctl status lunatv
+journalctl -u lunatv -f
+```
+
+修改 `/etc/lunatv/lunatv.env` 后需要执行 `sudo systemctl restart lunatv` 生效。
 
 ### Redis 存储（有一定的丢数据风险）
 

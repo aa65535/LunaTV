@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+if [ -d /run/systemd/system ]; then
+  systemctl disable lunatv.service >/dev/null 2>&1 || true
+  systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+
+case "$1" in
+  purge)
+    rm -rf /etc/lunatv /var/lib/lunatv
+    if getent passwd lunatv >/dev/null 2>&1; then
+      userdel lunatv >/dev/null 2>&1 || true
+    fi
+    if getent group lunatv >/dev/null 2>&1; then
+      groupdel lunatv >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+
+exit 0

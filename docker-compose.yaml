@@ -1,0 +1,30 @@
+services:
+  moontv-core:
+    image: ghcr.io/aa65535/lunatv:latest
+    container_name: moontv-core
+    restart: unless-stopped
+    environment:
+      - USERNAME=admin
+      - PASSWORD=admin123
+      - NEXT_PUBLIC_STORAGE_TYPE=kvrocks
+      - KVROCKS_URL=redis://192.168.1.45:6666
+      - SOURCE_API_SOCKS_PROXY=192.168.1.1:13080
+    networks:
+      macvlan0:
+        ipv4_address: 192.168.1.44
+    depends_on:
+      - moontv-kvrocks
+
+  moontv-kvrocks:
+    image: apache/kvrocks
+    container_name: moontv-kvrocks
+    restart: unless-stopped
+    volumes:
+      - /volume1/docker/lunatv/kvrocks-data:/var/lib/kvrocks
+    networks:
+      macvlan0:
+        ipv4_address: 192.168.1.45
+
+networks:
+  macvlan0:
+    external: true

@@ -1,0 +1,167 @@
+name: Package Raspberry Pi (Debian)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '安装包版本号（留空则使用 tag 或 VERSION.txt）'
+        required: false
+        default: ''
+        type: string
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  release:
+    types: [ published ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # PR 的新提交可以取消旧构建；push / tag / release 不取消，避免发布到一半被打断
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build Debian package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      deb_name: ${{ steps.version.outputs.deb_name }}
+      tar_name: ${{ steps.version.outputs.tar_name }}
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        # 版本由 package.json 的 packageManager 字段指定（pnpm@10.14.0）
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build application
+        env:
+          # 存储方式固定在构建时写入，运行期通过 KVROCKS_URL 连接 kvrocks
+          NEXT_PUBLIC_STORAGE_TYPE: kvrocks
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: pnpm run build
+
+      - name: Resolve package version
+        id: version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-}"
+          if [ -z "$version" ] && [ -n "$RELEASE_TAG" ]; then
+            version="$RELEASE_TAG"
+          fi
+          if [ -z "$version" ] && [ "$REF_TYPE" = "tag" ]; then
+            version="$REF_NAME"
+          fi
+          version="${version#v}"
+          if [ -z "$version" ]; then
+            version="$(tr -d '\r\n' < VERSION.txt 2>/dev/null || true)"
+            version="${version#v}"
+          fi
+          if [ -z "$version" ]; then
+            version="0.0.0"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9][A-Za-z0-9.+~:-]*$'; then
+            echo "::error::无效的安装包版本号: $version"
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "deb_name=lunatv_${version}_all.deb"
+            echo "tar_name=lunatv_${version}_pi.tar.gz"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Raspberry Pi package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash scripts/build-raspberrypi-package.sh "$VERSION"
+
+      - name: Verify package
+        env:
+          DEB_NAME: ${{ steps.version.outputs.deb_name }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          dpkg-deb --info "dist/$DEB_NAME"
+          dpkg-deb --contents "dist/$DEB_NAME" | head -n 40
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: lunatv-raspberrypi-${{ steps.version.outputs.version }}
+          path: |
+            dist/${{ steps.version.outputs.deb_name }}
+            dist/${{ steps.version.outputs.tar_name }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write job summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DEB_NAME: ${{ steps.version.outputs.deb_name }}
+          TAR_NAME: ${{ steps.version.outputs.tar_name }}
+        run: |
+          {
+            echo "### Raspberry Pi 安装包已生成"
+            echo
+            echo "- 版本: \`$VERSION\`"
+            echo "- deb: \`$DEB_NAME\`（Architecture: all，armhf / arm64 通用，依赖系统 \`nodejs >= 18.17\`）"
+            echo "- tar.gz: \`$TAR_NAME\`"
+            echo
+            echo "在树莓派上下载 artifact 后安装："
+            echo
+            echo '```bash'
+            echo "sudo apt install -y nodejs"
+            echo "sudo apt install ./$DEB_NAME"
+            echo "sudo nano /etc/lunatv/lunatv.env   # 配置 USERNAME / PASSWORD / KVROCKS_URL / SOURCE_API_SOCKS_PROXY"
+            echo "sudo systemctl restart lunatv"
+            echo "systemctl status lunatv"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-release:
+    name: Upload to GitHub Release
+    needs: package
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: lunatv-raspberrypi-${{ needs.package.outputs.version }}
+          path: dist
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          gh release upload "$RELEASE_TAG" dist/*.deb dist/*.tar.gz --clobber

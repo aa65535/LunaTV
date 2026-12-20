@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+
+if ! getent passwd lunatv >/dev/null 2>&1; then
+  useradd --system --user-group --home-dir /var/lib/lunatv --create-home --shell /usr/sbin/nologin lunatv
+fi
+
+mkdir -p /var/lib/lunatv
+chown lunatv:lunatv /var/lib/lunatv
+
+# 应用代码归 root 所有，仅 public 目录允许服务用户写入（启动时会更新 manifest.json）
+chown -R root:root /opt/lunatv
+chown -R lunatv:lunatv /opt/lunatv/public
+
+# 配置文件包含密码，仅 root 与 lunatv 组可读
+chown root:lunatv /etc/lunatv /etc/lunatv/lunatv.env
+chmod 750 /etc/lunatv
+chmod 640 /etc/lunatv/lunatv.env
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl enable lunatv.service >/dev/null 2>&1 || true
+  systemctl restart lunatv.service || true
+fi
+
+exit 0
