@@ -40,6 +40,7 @@
     "react-dom": "^18.2.0",
     "redis": "^4.6.7",
     "socks-proxy-agent": "^8.0.5",
+    "sql.js": "^1.17.0",
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {

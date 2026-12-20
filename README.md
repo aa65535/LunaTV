@@ -23,7 +23,7 @@
 - 🔍 **多源聚合搜索**：一次搜索立刻返回全源结果。
 - 📄 **丰富详情页**：支持剧集列表、演员、年份、简介等完整信息展示。
 - ▶️ **流畅在线播放**：集成 HLS.js & ArtPlayer。
-- ❤️ **收藏 + 继续观看**：支持 Kvrocks/Redis/Upstash 存储，多端同步进度。
+- ❤️ **收藏 + 继续观看**：支持 Kvrocks/Redis/Upstash/SQLite 存储，多端同步进度。
 - 📱 **PWA**：离线缓存、安装到桌面/主屏，移动端原生体验。
 - 🌗 **响应式布局**：桌面侧边栏 + 移动底部导航，自适应各种屏幕尺寸。
 - 👿 **智能去广告**：自动跳过视频中的切片广告（实验性）。
@@ -37,7 +37,7 @@
   <img src="public/screenshot3.png" alt="项目截图" style="max-width:600px">
 </details>
 
-### 请不要在 B站、小红书、微信公众号、抖音、今日头条或其他中国大陆社交平台发布视频或文章宣传本项目，不授权任何“科技周刊/月刊”类项目或站点收录本项目。
+### 请不要在 B 站、小红书、微信公众号、抖音、今日头条或其他中国大陆社交平台发布视频或文章宣传本项目，不授权任何“科技周刊/月刊”类项目或站点收录本项目。
 
 ## 🗺 目录
 
@@ -45,7 +45,7 @@
 - [部署](#部署)
   - [一键部署](#zeabur-一键部署)
   - [Docker 部署](#Kvrocks-存储推荐)
-  - [树莓派 / Debian 原生安装](#树莓派--debian-原生安装kvrocks-存储)
+  - [树莓派 / Debian 原生安装](#树莓派--debian-原生安装sqlite-存储)
 - [配置文件](#配置文件)
 - [订阅](#订阅)
 - [自动更新](#自动更新)
@@ -66,7 +66,7 @@
 | 语言      | TypeScript 4                                                                                          |
 | 播放器    | [ArtPlayer](https://github.com/zhw2590582/ArtPlayer) · [HLS.js](https://github.com/video-dev/hls.js/) |
 | 代码质量  | ESLint · Prettier · Jest                                                                              |
-| 部署      | Docker                                                                    |
+| 部署      | Docker                                                                                                |
 
 ## 部署
 
@@ -79,6 +79,7 @@
 [![Deploy on Zeabur](https://zeabur.com/button.svg)](https://zeabur.com/templates/8MPTQU/deploy)
 
 **优势**：
+
 - ✅ 无需配置，一键启动（自动部署完整环境）
 - ✅ 自动 HTTPS 和全球 CDN 加速
 - ✅ 持久化存储，数据永不丢失
@@ -120,9 +121,11 @@ volumes:
   kvrocks-data:
 ```
 
-### 树莓派 / Debian 原生安装（kvrocks 存储）
+### 树莓派 / Debian 原生安装（SQLite 存储）
 
-适用于 Raspberry Pi 3B 等 ARM 设备，系统为 Raspberry Pi OS (Trixie / Debian 13) 或其他 Debian 系发行版。安装包通过 `.github/workflows/package-raspberrypi.yml` 构建，无需在树莓派上执行 `next build`。
+适用于 Raspberry Pi 3B 等 ARM 设备，系统为 Raspberry Pi OS (Trixie / Debian 13) 或其他 Debian 系发行版。安装包通过 `.github/workflows/package-raspberrypi.yml` 构建，无需在树莓派上执行 `next build`，也无需额外编译或运行 kvrocks。
+
+安装包内置 SQLite 存储（基于 `sql.js` WASM 实现，纯 JS/WASM，无原生模块依赖），数据保存为本地数据库文件，默认路径 `/var/lib/lunatv/lunatv.db`。
 
 **1. 获取安装包**
 
@@ -147,23 +150,30 @@ sudo apt install ./lunatv_<version>_all.deb
 ```ini
 USERNAME=admin
 PASSWORD=admin123
-NEXT_PUBLIC_STORAGE_TYPE=kvrocks
-KVROCKS_URL=redis://192.168.1.45:6666
+NEXT_PUBLIC_STORAGE_TYPE=sqlite
+SQLITE_PATH=/var/lib/lunatv/lunatv.db
 SOURCE_API_SOCKS_PROXY=192.168.1.1:13080
 HOSTNAME=0.0.0.0
 PORT=3000
 ```
 
-- `KVROCKS_URL` 指向 kvrocks 实例；kvrocks 可以部署在树莓派本机，也可以继续使用局域网/其他主机上的 kvrocks（例如原 docker-compose 中的 `192.168.1.45:6666`）。
-- `HOSTNAME=0.0.0.0` 监听所有网卡；如需固定绑定原 docker 中的 IP，可改为 `192.168.1.44`。
+- `SQLITE_PATH` 为 SQLite 数据文件路径，所在目录需对服务用户 `lunatv` 可写（默认 `/var/lib/lunatv` 已由 systemd 创建并授权）。
 - `SOURCE_API_SOCKS_PROXY` 仅影响源站 API 请求，不影响 HLS 请求，留空则直连。
+- `HOSTNAME=0.0.0.0` 监听所有网卡；如需固定绑定原 docker 中的 IP，可改为 `192.168.1.44`。
+- 如需继续使用 kvrocks/Redis 等多实例共享存储，请使用 `NEXT_PUBLIC_STORAGE_TYPE=kvrocks` 重新构建（或在 Docker 中部署）；SQLite 方案仅用于单实例本地存储。
 
-**4. 服务管理**
+**4. 服务管理与数据备份**
 
 ```bash
 sudo systemctl restart lunatv   # 修改配置后重启
 systemctl status lunatv
 journalctl -u lunatv -f
+```
+
+SQLite 数据文件为 `/var/lib/lunatv/lunatv.db`，可直接备份：
+
+```bash
+sudo cp /var/lib/lunatv/lunatv.db /root/lunatv-db-$(date +%Y%m%d).db
 ```
 
 修改 `/etc/lunatv/lunatv.env` 后需要执行 `sudo systemctl restart lunatv` 生效。
@@ -206,6 +216,7 @@ networks:
 1. 在 [upstash](https://upstash.com/) 注册账号并新建一个 Redis 实例，名称任意。
 2. 复制新数据库的 **HTTPS ENDPOINT 和 TOKEN**
 3. 使用如下 docker compose
+
 ```yml
 services:
   moontv-core:
@@ -231,20 +242,22 @@ Zeabur 是一站式云端部署平台，使用预构建的 Docker 镜像可以�
 **部署步骤：**
 
 1. **添加 KVRocks 服务**（先添加数据库）
+
    - 点击 "Add Service" > "Docker Images"
    - 输入镜像名称：`apache/kvrocks`
    - 配置端口：`6666` (TCP)
    - **记住服务名称**（通常是 `apachekvrocks`）
    - **配置持久化卷（重要）**：
-     * 在服务设置中找到 "Volumes" 部分
-     * 点击 "Add Volume" 添加新卷
-     * Volume ID: `kvrocks-data`（可自定义，仅支持字母、数字、连字符）
-     * Path: `/var/lib/kvrocks/db`
-     * 保存配置
+     - 在服务设置中找到 "Volumes" 部分
+     - 点击 "Add Volume" 添加新卷
+     - Volume ID: `kvrocks-data`（可自定义，仅支持字母、数字、连字符）
+     - Path: `/var/lib/kvrocks/db`
+     - 保存配置
 
    > 💡 **重要提示**：持久化卷路径必须设置为 `/var/lib/kvrocks/db`（KVRocks 数据目录），这样配置文件保留在容器内，数据库文件持久化，重启后数据不会丢失！
 
 2. **添加 LunaTV 服务**
+
    - 点击 "Add Service" > "Docker Images"
    - 输入镜像名称：`ghcr.io/aa65535/lunatv:latest`
    - 配置端口：`3000` (HTTP)
@@ -273,6 +286,7 @@ Zeabur 是一站式云端部署平台，使用预构建的 Docker 镜像可以�
    ```
 
    **注意**：
+
    - 使用服务名称作为主机名：`redis://apachekvrocks:6666`
    - 如果服务名称不同，请替换为实际名称
    - 两个服务必须在同一个 Project 中
@@ -283,12 +297,12 @@ Zeabur 是一站式云端部署平台，使用预构建的 Docker 镜像可以�
 
 #### 5. 设置访问域名（必须）
 
-   - 在 LunaTV 服务页面，点击 "Networking" 或 "网络" 标签
-   - 点击 "Generate Domain" 生成 Zeabur 提供的免费域名（如 `xxx.zeabur.app`）
-   - 或者绑定自定义域名：
-     * 点击 "Add Domain" 添加你的域名
-     * 按照提示配置 DNS CNAME 记录指向 Zeabur 提供的目标地址
-   - 设置完域名后即可通过域名访问 LunaTV
+- 在 LunaTV 服务页面，点击 "Networking" 或 "网络" 标签
+- 点击 "Generate Domain" 生成 Zeabur 提供的免费域名（如 `xxx.zeabur.app`）
+- 或者绑定自定义域名：
+  - 点击 "Add Domain" 添加你的域名
+  - 按照提示配置 DNS CNAME 记录指向 Zeabur 提供的目标地址
+- 设置完域名后即可通过域名访问 LunaTV
 
 6. **绑定自定义域名（可选）**
    - 在服务设置中点击 "Domains"
@@ -302,6 +316,7 @@ Zeabur 是一站式云端部署平台，使用预构建的 Docker 镜像可以�
 **更新步骤：**
 
 1. **进入服务页面**
+
    - 点击需要更新的服务（LunaTV 或 KVRocks）
 
 2. **重启服务**
@@ -309,6 +324,7 @@ Zeabur 是一站式云端部署平台，使用预构建的 Docker 镜像可以�
    - Zeabur 会自动拉取最新的 `latest` 镜像并重新部署
 
 > 💡 **提示**：
+>
 > - 使用 `latest` 标签时，Restart 会自动拉取最新镜像
 > - 生产环境推荐使用固定版本标签（如 `v5.5.6`）避免意外更新
 
@@ -371,26 +387,27 @@ dockge/komodo 等 docker compose UI 也有自动更新功能
 
 ## 环境变量
 
-| 变量                                | 说明                                         | 可选值                           | 默认值                                                                                                                     |
-| ----------------------------------- | -------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| USERNAME                            | 站长账号           | 任意字符串                       | 无默认，必填字段                                                                                                                     |
-| PASSWORD                            | 站长密码           | 任意字符串                       | 无默认，必填字段                                                                                                                     |
-| SITE_BASE                           | 站点 url              |       形如 https://example.com                  | 空                                                                                                                     |
-| NEXT_PUBLIC_SITE_NAME               | 站点名称                                     | 任意字符串                       | MoonTV                                                                                                                     |
-| ANNOUNCEMENT                        | 站点公告                                     | 任意字符串                       | 本网站仅提供影视信息搜索服务，所有内容均来自第三方网站。本站不存储任何视频资源，不对任何内容的准确性、合法性、完整性负责。 |
-| NEXT_PUBLIC_STORAGE_TYPE            | 播放记录/收藏的存储方式                      | redis、kvrocks、upstash | 无默认，必填字段                                                                                                               |
-| KVROCKS_URL                           | kvrocks 连接 url                               | 连接 url                         | 空                                                                                                                         |
-| REDIS_URL                           | redis 连接 url                               | 连接 url                         | 空                                                                                                                         |
-| UPSTASH_URL                         | upstash redis 连接 url                       | 连接 url                         | 空                                                                                                                         |
-| UPSTASH_TOKEN                       | upstash redis 连接 token                     | 连接 token                       | 空                                                                                                                         |
-| SOURCE_API_SOCKS_PROXY              | 源站 API 搜索/详情请求使用的 SOCKS5 代理；不影响 HLS 请求 | `socks5://host:port` 或 `host:port` | 空（直连）                                                                                                          |
-| NEXT_PUBLIC_SEARCH_MAX_PAGE         | 搜索接口可拉取的最大页数                     | 1-50                             | 5                                                                                                                          |
-| NEXT_PUBLIC_DOUBAN_PROXY_TYPE       | 豆瓣数据源请求方式                           | 见下方                           | direct                                                                                                                     |
-| NEXT_PUBLIC_DOUBAN_PROXY            | 自定义豆瓣数据代理 URL                       | url prefix                       | (空)                                                                                                                       |
-| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE | 豆瓣图片代理类型                             | 见下方                           | direct                                                                                                                     |
-| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY      | 自定义豆瓣图片代理 URL                       | url prefix                       | (空)                                                                                                                       |
-| NEXT_PUBLIC_DISABLE_YELLOW_FILTER   | 关闭色情内容过滤                             | true/false                       | false                                                                                                                      |
-| NEXT_PUBLIC_FLUID_SEARCH | 是否开启搜索接口流式输出 | true/ false | true |
+| 变量                                | 说明                                                      | 可选值                              | 默认值                                                                                                                     |
+| ----------------------------------- | --------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| USERNAME                            | 站长账号                                                  | 任意字符串                          | 无默认，必填字段                                                                                                           |
+| PASSWORD                            | 站长密码                                                  | 任意字符串                          | 无默认，必填字段                                                                                                           |
+| SITE_BASE                           | 站点 url                                                  | 形如 https://example.com            | 空                                                                                                                         |
+| NEXT_PUBLIC_SITE_NAME               | 站点名称                                                  | 任意字符串                          | MoonTV                                                                                                                     |
+| ANNOUNCEMENT                        | 站点公告                                                  | 任意字符串                          | 本网站仅提供影视信息搜索服务，所有内容均来自第三方网站。本站不存储任何视频资源，不对任何内容的准确性、合法性、完整性负责。 |
+| NEXT_PUBLIC_STORAGE_TYPE            | 播放记录/收藏的存储方式                                   | redis、kvrocks、upstash、sqlite     | 无默认，必填字段                                                                                                           |
+| KVROCKS_URL                         | kvrocks 连接 url                                          | 连接 url                            | 空                                                                                                                         |
+| SQLITE_PATH                         | SQLite 数据文件路径（sqlite 模式）                        | 文件路径                            | /var/lib/lunatv/lunatv.db                                                                                                  |
+| REDIS_URL                           | redis 连接 url                                            | 连接 url                            | 空                                                                                                                         |
+| UPSTASH_URL                         | upstash redis 连接 url                                    | 连接 url                            | 空                                                                                                                         |
+| UPSTASH_TOKEN                       | upstash redis 连接 token                                  | 连接 token                          | 空                                                                                                                         |
+| SOURCE_API_SOCKS_PROXY              | 源站 API 搜索/详情请求使用的 SOCKS5 代理；不影响 HLS 请求 | `socks5://host:port` 或 `host:port` | 空（直连）                                                                                                                 |
+| NEXT_PUBLIC_SEARCH_MAX_PAGE         | 搜索接口可拉取的最大页数                                  | 1-50                                | 5                                                                                                                          |
+| NEXT_PUBLIC_DOUBAN_PROXY_TYPE       | 豆瓣数据源请求方式                                        | 见下方                              | direct                                                                                                                     |
+| NEXT_PUBLIC_DOUBAN_PROXY            | 自定义豆瓣数据代理 URL                                    | url prefix                          | (空)                                                                                                                       |
+| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE | 豆瓣图片代理类型                                          | 见下方                              | direct                                                                                                                     |
+| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY      | 自定义豆瓣图片代理 URL                                    | url prefix                          | (空)                                                                                                                       |
+| NEXT_PUBLIC_DISABLE_YELLOW_FILTER   | 关闭色情内容过滤                                          | true/false                          | false                                                                                                                      |
+| NEXT_PUBLIC_FLUID_SEARCH            | 是否开启搜索接口流式输出                                  | true/ false                         | true                                                                                                                       |
 
 NEXT_PUBLIC_DOUBAN_PROXY_TYPE 选项解释：
 

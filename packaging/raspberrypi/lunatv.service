@@ -9,6 +9,8 @@ Type=simple
 User=lunatv
 Group=lunatv
 WorkingDirectory=/opt/lunatv
+StateDirectory=lunatv
+StateDirectoryMode=750
 Environment=NODE_ENV=production
 # 以 - 开头表示配置文件不存在时也不阻止启动
 EnvironmentFile=-/etc/lunatv/lunatv.env

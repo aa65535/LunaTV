@@ -12,6 +12,8 @@ const nextConfig = {
 
   experimental: {
     instrumentationHook: process.env.NODE_ENV === 'production',
+    // sql.js 依赖运行时读取 wasm 文件，需要作为外部包直接由 Node require
+    serverComponentsExternalPackages: ['sql.js'],
   },
 
   // Uncoment to add domain whitelist

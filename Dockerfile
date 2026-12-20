@@ -28,6 +28,11 @@ ENV DOCKER_ENV=true
 # 生成生产构建
 RUN pnpm run build
 
+# 将 sql.js 运行所需文件显式复制到 standalone 产物，确保 SQLite 存储运行时 wasm 文件可用
+RUN mkdir -p .next/standalone/node_modules/sql.js/dist \
+    && cp -L node_modules/sql.js/package.json .next/standalone/node_modules/sql.js/package.json \
+    && cp -L node_modules/sql.js/dist/sql-wasm.js node_modules/sql.js/dist/sql-wasm.wasm .next/standalone/node_modules/sql.js/dist/
+
 # ---- 第 3 阶段：生成运行时镜像 ----
 FROM node:20-alpine AS runner
 

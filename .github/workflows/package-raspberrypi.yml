@@ -54,8 +54,8 @@ jobs:
 
       - name: Build application
         env:
-          # 存储方式固定在构建时写入，运行期通过 KVROCKS_URL 连接 kvrocks
-          NEXT_PUBLIC_STORAGE_TYPE: kvrocks
+          # 树莓派安装包默认使用 SQLite（sql.js WASM），无需额外数据库服务
+          NEXT_PUBLIC_STORAGE_TYPE: sqlite
           NEXT_TELEMETRY_DISABLED: '1'
         run: pnpm run build
 
@@ -127,7 +127,7 @@ jobs:
             echo "### Raspberry Pi 安装包已生成"
             echo
             echo "- 版本: \`$VERSION\`"
-            echo "- deb: \`$DEB_NAME\`（Architecture: all，armhf / arm64 通用，依赖系统 \`nodejs >= 18.17\`）"
+            echo "- deb: \`$DEB_NAME\`（Architecture: all，armhf / arm64 通用，依赖系统 \`nodejs >= 18.17\`，内置 SQLite 存储，无需 kvrocks）"
             echo "- tar.gz: \`$TAR_NAME\`"
             echo
             echo "在树莓派上下载 artifact 后安装："
@@ -135,7 +135,7 @@ jobs:
             echo '```bash'
             echo "sudo apt install -y nodejs"
             echo "sudo apt install ./$DEB_NAME"
-            echo "sudo nano /etc/lunatv/lunatv.env   # 配置 USERNAME / PASSWORD / KVROCKS_URL / SOURCE_API_SOCKS_PROXY"
+            echo "sudo nano /etc/lunatv/lunatv.env   # 配置 USERNAME / PASSWORD / SQLITE_PATH / SOURCE_API_SOCKS_PROXY"
             echo "sudo systemctl restart lunatv"
             echo "systemctl status lunatv"
             echo '```'

@@ -28,7 +28,7 @@ if ! printf '%s' "$VERSION" | grep -Eq '^[0-9][A-Za-z0-9.+~:-]*$'; then
 fi
 
 if [ ! -f "$ROOT_DIR/.next/standalone/server.js" ]; then
-  echo "未找到 .next/standalone/server.js，请先执行: NEXT_PUBLIC_STORAGE_TYPE=kvrocks pnpm run build" >&2
+  echo "未找到 .next/standalone/server.js，请先执行: NEXT_PUBLIC_STORAGE_TYPE=sqlite pnpm run build" >&2
   exit 1
 fi
 
@@ -49,6 +49,21 @@ cp -a "$ROOT_DIR/.next/static" "$APP_DIR/.next/static"
 cp -a "$ROOT_DIR/public" "$APP_DIR/public"
 cp -a "$ROOT_DIR/scripts" "$APP_DIR/scripts"
 install -m 755 "$ROOT_DIR/start.js" "$APP_DIR/start.js"
+
+# 确保 sql.js（SQLite WASM 实现）运行所需文件完整，且不携带包内多余内容
+SQLJS_SRC="$ROOT_DIR/node_modules/sql.js"
+SQLJS_DEST="$APP_DIR/node_modules/sql.js"
+if [ -f "$SQLJS_SRC/dist/sql-wasm.wasm" ]; then
+  rm -rf "$SQLJS_DEST"
+  mkdir -p "$SQLJS_DEST/dist"
+  cp -L "$SQLJS_SRC/package.json" "$SQLJS_DEST/package.json"
+  cp -L "$SQLJS_SRC/dist/sql-wasm.js" "$SQLJS_DEST/dist/sql-wasm.js"
+  cp -L "$SQLJS_SRC/dist/sql-wasm.wasm" "$SQLJS_DEST/dist/sql-wasm.wasm"
+fi
+if [ ! -f "$SQLJS_DEST/dist/sql-wasm.wasm" ]; then
+  echo "未找到 sql.js 运行文件，请先执行 pnpm install（node_modules/sql.js）" >&2
+  exit 1
+fi
 
 # 架构无关包不允许包含平台相关的原生二进制
 NATIVE_FILES="$(find "$APP_DIR" -type f \( -name '*.node' -o -name '*.so' -o -name '*.exe' \) -print)"
@@ -94,7 +109,7 @@ Homepage: https://github.com/aa65535/LunaTV
 Description: LunaTV video aggregation player
  Next.js based video aggregation and playback web application.
  Packaged for Raspberry Pi OS / Debian (armhf and arm64 compatible),
- using kvrocks as the storage backend.
+ using SQLite (sql.js WASM) as the default storage backend.
 EOF
 
 DEB_FILE="$OUT_DIR/lunatv_${VERSION}_all.deb"

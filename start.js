@@ -32,7 +32,9 @@ function loadConfigFile(filePath) {
       const line = rawLine.trim();
       if (!line || line.startsWith('#')) continue;
 
-      const matched = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+      const matched = line.match(
+        /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/
+      );
       if (!matched) continue;
 
       const key = matched[1];
@@ -73,6 +75,9 @@ for (const configFile of DEFAULT_CONFIG_FILES) {
 
 process.env.NODE_ENV = process.env.NODE_ENV || 'production';
 process.env.PORT = process.env.PORT || '3000';
+
+// 统一以应用目录作为工作目录，保证相对路径与 node_modules 解析稳定
+process.chdir(__dirname);
 
 // 决定监听地址。注意：许多 shell 会把 HOSTNAME 导出为机器名，
 // 因此只有 IP 地址（或 0.0.0.0 / :: / localhost）才会被采用。
