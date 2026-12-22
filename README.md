@@ -28,7 +28,7 @@
 - 🌗 **响应式布局**：桌面侧边栏 + 移动底部导航，自适应各种屏幕尺寸。
 - 👿 **智能去广告**：自动跳过视频中的切片广告（实验性）。
 
-### 注意：部署后项目为空壳项目，无内置播放源和直播源，需要自行收集
+### 注意：部署后项目为空壳项目，无内置播放源，需要自行收集
 
 <details>
   <summary>点击查看项目截图</summary>
@@ -152,13 +152,11 @@ USERNAME=admin
 PASSWORD=admin123
 NEXT_PUBLIC_STORAGE_TYPE=sqlite
 SQLITE_PATH=/var/lib/lunatv/lunatv.db
-SOURCE_API_SOCKS_PROXY=192.168.1.1:13080
 HOSTNAME=0.0.0.0
 PORT=3000
 ```
 
 - `SQLITE_PATH` 为 SQLite 数据文件路径，所在目录需对服务用户 `lunatv` 可写（默认 `/var/lib/lunatv` 已由 systemd 创建并授权）。
-- `SOURCE_API_SOCKS_PROXY` 仅影响源站 API 请求，不影响 HLS 请求，留空则直连。
 - `HOSTNAME=0.0.0.0` 监听所有网卡；如需固定绑定原 docker 中的 IP，可改为 `192.168.1.44`。
 - 如需继续使用 kvrocks/Redis 等多实例共享存储，请使用 `NEXT_PUBLIC_STORAGE_TYPE=kvrocks` 重新构建（或在 Docker 中部署）；SQLite 方案仅用于单实例本地存储。
 
@@ -387,27 +385,26 @@ dockge/komodo 等 docker compose UI 也有自动更新功能
 
 ## 环境变量
 
-| 变量                                | 说明                                                      | 可选值                              | 默认值                                                                                                                     |
-| ----------------------------------- | --------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| USERNAME                            | 站长账号                                                  | 任意字符串                          | 无默认，必填字段                                                                                                           |
-| PASSWORD                            | 站长密码                                                  | 任意字符串                          | 无默认，必填字段                                                                                                           |
-| SITE_BASE                           | 站点 url                                                  | 形如 https://example.com            | 空                                                                                                                         |
-| NEXT_PUBLIC_SITE_NAME               | 站点名称                                                  | 任意字符串                          | MoonTV                                                                                                                     |
-| ANNOUNCEMENT                        | 站点公告                                                  | 任意字符串                          | 本网站仅提供影视信息搜索服务，所有内容均来自第三方网站。本站不存储任何视频资源，不对任何内容的准确性、合法性、完整性负责。 |
-| NEXT_PUBLIC_STORAGE_TYPE            | 播放记录/收藏的存储方式                                   | redis、kvrocks、upstash、sqlite     | 无默认，必填字段                                                                                                           |
-| KVROCKS_URL                         | kvrocks 连接 url                                          | 连接 url                            | 空                                                                                                                         |
-| SQLITE_PATH                         | SQLite 数据文件路径（sqlite 模式）                        | 文件路径                            | /var/lib/lunatv/lunatv.db                                                                                                  |
-| REDIS_URL                           | redis 连接 url                                            | 连接 url                            | 空                                                                                                                         |
-| UPSTASH_URL                         | upstash redis 连接 url                                    | 连接 url                            | 空                                                                                                                         |
-| UPSTASH_TOKEN                       | upstash redis 连接 token                                  | 连接 token                          | 空                                                                                                                         |
-| SOURCE_API_SOCKS_PROXY              | 源站 API 搜索/详情请求使用的 SOCKS5 代理；不影响 HLS 请求 | `socks5://host:port` 或 `host:port` | 空（直连）                                                                                                                 |
-| NEXT_PUBLIC_SEARCH_MAX_PAGE         | 搜索接口可拉取的最大页数                                  | 1-50                                | 5                                                                                                                          |
-| NEXT_PUBLIC_DOUBAN_PROXY_TYPE       | 豆瓣数据源请求方式                                        | 见下方                              | direct                                                                                                                     |
-| NEXT_PUBLIC_DOUBAN_PROXY            | 自定义豆瓣数据代理 URL                                    | url prefix                          | (空)                                                                                                                       |
-| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE | 豆瓣图片代理类型                                          | 见下方                              | direct                                                                                                                     |
-| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY      | 自定义豆瓣图片代理 URL                                    | url prefix                          | (空)                                                                                                                       |
-| NEXT_PUBLIC_DISABLE_YELLOW_FILTER   | 关闭色情内容过滤                                          | true/false                          | false                                                                                                                      |
-| NEXT_PUBLIC_FLUID_SEARCH            | 是否开启搜索接口流式输出                                  | true/ false                         | true                                                                                                                       |
+| 变量                                | 说明                               | 可选值                          | 默认值                                                                                                                     |
+| ----------------------------------- | ---------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| USERNAME                            | 站长账号                           | 任意字符串                      | 无默认，必填字段                                                                                                           |
+| PASSWORD                            | 站长密码                           | 任意字符串                      | 无默认，必填字段                                                                                                           |
+| SITE_BASE                           | 站点 url                           | 形如 https://example.com        | 空                                                                                                                         |
+| NEXT_PUBLIC_SITE_NAME               | 站点名称                           | 任意字符串                      | MoonTV                                                                                                                     |
+| ANNOUNCEMENT                        | 站点公告                           | 任意字符串                      | 本网站仅提供影视信息搜索服务，所有内容均来自第三方网站。本站不存储任何视频资源，不对任何内容的准确性、合法性、完整性负责。 |
+| NEXT_PUBLIC_STORAGE_TYPE            | 播放记录/收藏的存储方式            | redis、kvrocks、upstash、sqlite | 无默认，必填字段                                                                                                           |
+| KVROCKS_URL                         | kvrocks 连接 url                   | 连接 url                        | 空                                                                                                                         |
+| SQLITE_PATH                         | SQLite 数据文件路径（sqlite 模式） | 文件路径                        | /var/lib/lunatv/lunatv.db                                                                                                  |
+| REDIS_URL                           | redis 连接 url                     | 连接 url                        | 空                                                                                                                         |
+| UPSTASH_URL                         | upstash redis 连接 url             | 连接 url                        | 空                                                                                                                         |
+| UPSTASH_TOKEN                       | upstash redis 连接 token           | 连接 token                      | 空                                                                                                                         |
+| NEXT_PUBLIC_SEARCH_MAX_PAGE         | 搜索接口可拉取的最大页数           | 1-50                            | 5                                                                                                                          |
+| NEXT_PUBLIC_DOUBAN_PROXY_TYPE       | 豆瓣数据源请求方式                 | 见下方                          | direct                                                                                                                     |
+| NEXT_PUBLIC_DOUBAN_PROXY            | 自定义豆瓣数据代理 URL             | url prefix                      | (空)                                                                                                                       |
+| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE | 豆瓣图片代理类型                   | 见下方                          | direct                                                                                                                     |
+| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY      | 自定义豆瓣图片代理 URL             | url prefix                      | (空)                                                                                                                       |
+| NEXT_PUBLIC_DISABLE_YELLOW_FILTER   | 关闭色情内容过滤                   | true/false                      | false                                                                                                                      |
+| NEXT_PUBLIC_FLUID_SEARCH            | 是否开启搜索接口流式输出           | true/ false                     | true                                                                                                                       |
 
 NEXT_PUBLIC_DOUBAN_PROXY_TYPE 选项解释：
 

@@ -2,7 +2,7 @@
 
 'use client';
 
-import { Cat, Clover, Database, Film, Home, Radio, Star, Tv } from 'lucide-react';
+import { Cat, Clover, Database, Film, Home, Star, Tv } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -51,16 +51,6 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
 
   useEffect(() => {
     const runtimeConfig = (window as any).RUNTIME_CONFIG;
-    if (runtimeConfig?.ENABLE_WEB_LIVE) {
-      setNavItems((prevItems) => [
-        ...prevItems,
-        {
-          icon: Radio,
-          label: '直播',
-          href: '/live',
-        },
-      ]);
-    }
     if (runtimeConfig?.CUSTOM_CATEGORIES?.length > 0) {
       setNavItems((prevItems) => [
         ...prevItems,
@@ -111,10 +101,11 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
                 className='flex flex-col items-center justify-center w-full h-14 gap-1 text-xs'
               >
                 <item.icon
-                  className={`h-6 w-6 ${active
-                    ? 'text-green-600 dark:text-green-400'
-                    : 'text-gray-500 dark:text-gray-400'
-                    }`}
+                  className={`h-6 w-6 ${
+                    active
+                      ? 'text-green-600 dark:text-green-400'
+                      : 'text-gray-500 dark:text-gray-400'
+                  }`}
                 />
                 <span
                   className={

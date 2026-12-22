@@ -8,7 +8,6 @@ services:
       - PASSWORD=admin123
       - NEXT_PUBLIC_STORAGE_TYPE=kvrocks
       - KVROCKS_URL=redis://192.168.1.45:6666
-      - SOURCE_API_SOCKS_PROXY=192.168.1.1:13080
     networks:
       macvlan0:
         ipv4_address: 192.168.1.44

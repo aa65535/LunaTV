@@ -39,7 +39,6 @@ export async function POST(request: NextRequest) {
       DoubanImageProxy,
       DisableYellowFilter,
       FluidSearch,
-      EnableWebLive,
     } = body as {
       SiteName: string;
       Announcement: string;
@@ -51,7 +50,6 @@ export async function POST(request: NextRequest) {
       DoubanImageProxy: string;
       DisableYellowFilter: boolean;
       FluidSearch: boolean;
-      EnableWebLive: boolean;
     };
 
     // 参数校验
@@ -95,7 +93,6 @@ export async function POST(request: NextRequest) {
       DoubanImageProxy,
       DisableYellowFilter,
       FluidSearch,
-      EnableWebLive: EnableWebLive ?? false,
     };
 
     // 写入数据库

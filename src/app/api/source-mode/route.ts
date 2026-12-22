@@ -1,14 +1,13 @@
-import {NextRequest, NextResponse} from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
-import {getAuthInfoFromCookie} from '@/lib/auth';
+import { getAuthInfoFromCookie } from '@/lib/auth';
 import {
   API_CONFIG,
   getAvailableApiSites,
   getConfig,
   isYellowFilterDisabledForUser,
 } from '@/lib/config';
-import {sourceApiFetch} from '@/lib/source-api-fetch';
-import {yellowWords} from '@/lib/yellow';
+import { yellowWords } from '@/lib/yellow';
 
 export const runtime = 'nodejs';
 
@@ -39,36 +38,36 @@ const buildSourceUrl = (api: string, typeId: string | null, page: string) => {
 export async function GET(request: NextRequest) {
   const authInfo = getAuthInfoFromCookie(request);
   if (!authInfo || !authInfo.username) {
-    return NextResponse.json({error: 'Unauthorized'}, {status: 401});
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const {searchParams} = new URL(request.url);
+  const { searchParams } = new URL(request.url);
   const sourceKey = searchParams.get('source');
   const typeId = searchParams.get('typeId');
   const page = searchParams.get('page') || '1';
 
   if (!sourceKey) {
-    return NextResponse.json({error: '缺少 source 参数'}, {status: 400});
+    return NextResponse.json({ error: '缺少 source 参数' }, { status: 400 });
   }
 
   const apiSites = await getAvailableApiSites(authInfo.username);
   const targetSite = apiSites.find((site) => site.key === sourceKey);
   if (!targetSite) {
-    return NextResponse.json({error: '未找到指定的视频源'}, {status: 404});
+    return NextResponse.json({ error: '未找到指定的视频源' }, { status: 404 });
   }
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
-    const response = await sourceApiFetch(buildSourceUrl(targetSite.api, typeId, page), {
+    const response = await fetch(buildSourceUrl(targetSite.api, typeId, page), {
       headers: API_CONFIG.search.headers,
       signal: controller.signal,
     });
     if (!response.ok) {
       return NextResponse.json(
-        {error: `源请求失败: ${response.status}`},
-        {status: response.status}
+        { error: `源请求失败: ${response.status}` },
+        { status: response.status }
       );
     }
 
@@ -116,7 +115,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     const status =
       error instanceof Error && error.name === 'AbortError' ? 504 : 500;
-    return NextResponse.json({error: '源请求失败'}, {status});
+    return NextResponse.json({ error: '源请求失败' }, { status });
   } finally {
     clearTimeout(timeoutId);
   }
